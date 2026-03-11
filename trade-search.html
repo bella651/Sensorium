@@ -1,0 +1,1128 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>거래내역 조회 시스템</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&family=JetBrains+Mono:wght@400;600&display=swap');
+
+  :root {
+    --bg: #0d0f14;
+    --surface: #151820;
+    --surface2: #1c2030;
+    --border: #252a3a;
+    --accent: #4f8ef7;
+    --accent2: #38d9a9;
+    --accent3: #ffa94d;
+    --text: #e8eaf0;
+    --text-muted: #6b7492;
+    --text-dim: #3d4560;
+    --danger: #ff6b6b;
+    --success: #38d9a9;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Noto Sans KR', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+
+  /* HEADER */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 32px;
+    height: 60px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: -0.5px;
+  }
+
+  .logo span {
+    color: var(--text-muted);
+    font-weight: 300;
+    margin-left: 4px;
+    font-size: 13px;
+  }
+
+  .header-right {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .data-badge {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 12px;
+    font-size: 12px;
+    color: var(--text-muted);
+    font-family: 'JetBrains Mono', monospace;
+    transition: all 0.3s;
+  }
+
+  .data-badge.loaded {
+    border-color: var(--accent2);
+    color: var(--accent2);
+  }
+
+  /* LAYOUT */
+  .container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 24px 32px;
+  }
+
+  /* UPLOAD ZONE */
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: 16px;
+    padding: 48px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    background: var(--surface);
+    margin-bottom: 24px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .upload-zone::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 50% 0%, rgba(79,142,247,0.06) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .upload-zone:hover, .upload-zone.drag-over {
+    border-color: var(--accent);
+    background: rgba(79,142,247,0.04);
+  }
+
+  .upload-zone input[type="file"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    width: 100%;
+    height: 100%;
+  }
+
+  .upload-icon {
+    font-size: 48px;
+    margin-bottom: 16px;
+    display: block;
+  }
+
+  .upload-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text);
+    margin-bottom: 8px;
+  }
+
+  .upload-sub {
+    font-size: 13px;
+    color: var(--text-muted);
+    line-height: 1.6;
+  }
+
+  .upload-sub strong {
+    color: var(--accent);
+    font-weight: 500;
+  }
+
+  /* SAMPLE BTN */
+  .sample-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 20px;
+    padding: 10px 20px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text-muted);
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-family: inherit;
+    position: relative;
+    z-index: 10;
+  }
+
+  .sample-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  /* COLUMN MAPPING */
+  .mapping-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 24px;
+    margin-bottom: 24px;
+    display: none;
+  }
+
+  .mapping-panel.visible { display: block; }
+
+  .panel-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .mapping-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 16px;
+  }
+
+  .mapping-item label {
+    display: block;
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+    font-weight: 500;
+  }
+
+  .mapping-item select {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 12px;
+    color: var(--text);
+    font-size: 13px;
+    font-family: inherit;
+    cursor: pointer;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .mapping-item select:focus {
+    border-color: var(--accent);
+  }
+
+  .apply-btn {
+    margin-top: 20px;
+    padding: 11px 28px;
+    background: var(--accent);
+    border: none;
+    border-radius: 8px;
+    color: white;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.2s;
+    letter-spacing: 0.3px;
+  }
+
+  .apply-btn:hover { background: #3a7de8; }
+
+  /* STATS */
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px 24px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .stat-card::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+  }
+
+  .stat-card:nth-child(1)::after { background: var(--accent); }
+  .stat-card:nth-child(2)::after { background: var(--accent2); }
+  .stat-card:nth-child(3)::after { background: var(--accent3); }
+  .stat-card:nth-child(4)::after { background: var(--danger); }
+
+  .stat-label {
+    font-size: 11px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+
+  .stat-value {
+    font-size: 26px;
+    font-weight: 700;
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--text);
+    letter-spacing: -1px;
+  }
+
+  /* SEARCH BAR */
+  .search-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px 24px;
+    margin-bottom: 24px;
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: flex-end;
+  }
+
+  .search-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+    min-width: 160px;
+  }
+
+  .search-group label {
+    font-size: 11px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    font-weight: 600;
+  }
+
+  .search-group input,
+  .search-group select {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    color: var(--text);
+    font-size: 14px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .search-group input:focus,
+  .search-group select:focus {
+    border-color: var(--accent);
+  }
+
+  .search-group input::placeholder {
+    color: var(--text-dim);
+  }
+
+  .search-btn {
+    padding: 10px 24px;
+    background: var(--accent);
+    border: none;
+    border-radius: 8px;
+    color: white;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.2s;
+    white-space: nowrap;
+    align-self: flex-end;
+  }
+
+  .search-btn:hover { background: #3a7de8; }
+
+  .reset-btn {
+    padding: 10px 20px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text-muted);
+    font-size: 14px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.2s;
+    white-space: nowrap;
+    align-self: flex-end;
+  }
+
+  .reset-btn:hover { border-color: var(--danger); color: var(--danger); }
+
+  /* TABLE */
+  .table-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  .table-header {
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .result-count {
+    font-size: 13px;
+    color: var(--text-muted);
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .result-count strong {
+    color: var(--accent2);
+  }
+
+  .export-btn {
+    margin-left: auto;
+    padding: 7px 16px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text-muted);
+    font-size: 12px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.2s;
+  }
+
+  .export-btn:hover { border-color: var(--accent2); color: var(--accent2); }
+
+  .table-scroll {
+    overflow-x: auto;
+    max-height: 60vh;
+    overflow-y: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+
+  thead th {
+    background: var(--surface2);
+    padding: 12px 16px;
+    text-align: left;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--border);
+  }
+
+  thead th:hover { color: var(--accent); }
+
+  thead th .sort-icon {
+    margin-left: 4px;
+    opacity: 0.4;
+    font-size: 10px;
+  }
+
+  thead th.sort-asc .sort-icon::after { content: '▲'; opacity: 1; color: var(--accent); }
+  thead th.sort-desc .sort-icon::after { content: '▼'; opacity: 1; color: var(--accent); }
+  thead th:not(.sort-asc):not(.sort-desc) .sort-icon::after { content: '⇅'; }
+
+  tbody tr {
+    border-bottom: 1px solid rgba(37,42,58,0.5);
+    transition: background 0.15s;
+  }
+
+  tbody tr:hover { background: rgba(79,142,247,0.04); }
+
+  tbody td {
+    padding: 12px 16px;
+    color: var(--text);
+    white-space: nowrap;
+  }
+
+  tbody td.number {
+    font-family: 'JetBrains Mono', monospace;
+    text-align: right;
+    color: var(--accent3);
+  }
+
+  tbody td.partner {
+    font-weight: 600;
+    color: var(--accent);
+  }
+
+  .empty-state {
+    padding: 80px 24px;
+    text-align: center;
+    color: var(--text-dim);
+  }
+
+  .empty-state .icon { font-size: 40px; margin-bottom: 16px; opacity: 0.4; }
+  .empty-state p { font-size: 14px; }
+
+  /* SUMMARY TAB */
+  .tabs {
+    display: flex;
+    gap: 2px;
+    margin-bottom: 0;
+    padding: 0 24px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .tab-btn {
+    padding: 12px 20px;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.2s;
+    margin-bottom: -1px;
+  }
+
+  .tab-btn.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* SUMMARY TABLE */
+  .summary-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    padding: 24px;
+  }
+
+  .summary-card {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+
+  .summary-card-title {
+    padding: 14px 18px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .summary-table { width: 100%; border-collapse: collapse; }
+
+  .summary-table td {
+    padding: 10px 18px;
+    font-size: 13px;
+    border-bottom: 1px solid rgba(37,42,58,0.5);
+  }
+
+  .summary-table td:last-child {
+    text-align: right;
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--accent3);
+    font-weight: 600;
+  }
+
+  .summary-table tr:last-child td { border-bottom: none; }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--surface2); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text-dim); }
+
+  /* TOAST */
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    background: var(--surface2);
+    border: 1px solid var(--accent2);
+    border-radius: 10px;
+    padding: 14px 20px;
+    font-size: 13px;
+    color: var(--accent2);
+    z-index: 1000;
+    transform: translateY(100px);
+    opacity: 0;
+    transition: all 0.3s ease;
+  }
+
+  .toast.show {
+    transform: translateY(0);
+    opacity: 1;
+  }
+
+  @media (max-width: 768px) {
+    .container { padding: 16px; }
+    .stats-row { grid-template-columns: repeat(2, 1fr); }
+    .summary-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">거래내역 조회 <span>Trade Ledger</span></div>
+  <div class="header-right">
+    <div class="data-badge" id="dataBadge">데이터 없음</div>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- UPLOAD -->
+  <div class="upload-zone" id="uploadZone">
+    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+    <span class="upload-icon">📊</span>
+    <div class="upload-title">엑셀 파일을 업로드하세요</div>
+    <div class="upload-sub">
+      .xlsx, .xls, .csv 파일을 드래그하거나 클릭하여 선택<br>
+      첫 행을 <strong>헤더(컬럼명)</strong>로 인식합니다
+    </div>
+    <button class="sample-btn" id="sampleBtn">📋 샘플 데이터로 시작하기</button>
+  </div>
+
+  <!-- COLUMN MAPPING -->
+  <div class="mapping-panel" id="mappingPanel">
+    <div class="panel-title">🗂 컬럼 매핑 — 각 항목에 해당하는 열을 선택하세요</div>
+    <div class="mapping-grid" id="mappingGrid"></div>
+    <button class="apply-btn" id="applyMapping">적용하기 →</button>
+  </div>
+
+  <!-- STATS -->
+  <div class="stats-row" id="statsRow" style="display:none">
+    <div class="stat-card">
+      <div class="stat-label">총 거래건수</div>
+      <div class="stat-value" id="statTotal">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">거래처 수</div>
+      <div class="stat-value" id="statPartners">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">총 출고량</div>
+      <div class="stat-value" id="statQty">0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">총 거래금액</div>
+      <div class="stat-value" id="statAmount">0</div>
+    </div>
+  </div>
+
+  <!-- SEARCH -->
+  <div class="search-panel" id="searchPanel" style="display:none">
+    <div class="search-group">
+      <label>거래처명</label>
+      <input type="text" id="searchPartner" placeholder="거래처 검색...">
+    </div>
+    <div class="search-group">
+      <label>품목</label>
+      <input type="text" id="searchItem" placeholder="품목 검색...">
+    </div>
+    <div class="search-group">
+      <label>거래처 선택</label>
+      <select id="filterPartner">
+        <option value="">전체 거래처</option>
+      </select>
+    </div>
+    <div class="search-group">
+      <label>날짜 시작</label>
+      <input type="date" id="dateFrom">
+    </div>
+    <div class="search-group">
+      <label>날짜 종료</label>
+      <input type="date" id="dateTo">
+    </div>
+    <button class="search-btn" id="searchBtn">🔍 검색</button>
+    <button class="reset-btn" id="resetBtn">초기화</button>
+  </div>
+
+  <!-- TABLE -->
+  <div class="table-wrap" id="tableWrap" style="display:none">
+    <div class="tabs" id="tabsRow">
+      <button class="tab-btn active" data-tab="detail">거래 상세 내역</button>
+      <button class="tab-btn" data-tab="summary">거래처별 집계</button>
+      <button class="tab-btn" data-tab="price">단가 현황</button>
+    </div>
+
+    <!-- DETAIL TAB -->
+    <div class="tab-content active" id="tab-detail">
+      <div class="table-header">
+        <div class="result-count" id="resultCount">결과: <strong>0</strong>건</div>
+        <button class="export-btn" id="exportBtn">⬇ 엑셀 내보내기</button>
+      </div>
+      <div class="table-scroll">
+        <table id="mainTable">
+          <thead id="tableHead"></thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- SUMMARY TAB -->
+    <div class="tab-content" id="tab-summary">
+      <div class="summary-grid" id="summaryGrid"></div>
+    </div>
+
+    <!-- PRICE TAB -->
+    <div class="tab-content" id="tab-price">
+      <div class="table-scroll">
+        <table id="priceTable">
+          <thead></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let rawData = [];
+let filteredData = [];
+let columnMap = {};
+let allColumns = [];
+let sortCol = -1;
+let sortDir = 1;
+
+const FIELD_LABELS = {
+  date: '날짜',
+  partner: '거래처명',
+  item: '품목',
+  qty: '수량(출고)',
+  price: '단가',
+  amount: '금액',
+  memo: '비고'
+};
+
+// ===================== FILE UPLOAD =====================
+document.getElementById('fileInput').addEventListener('change', handleFile);
+document.getElementById('uploadZone').addEventListener('dragover', e => {
+  e.preventDefault();
+  e.currentTarget.classList.add('drag-over');
+});
+document.getElementById('uploadZone').addEventListener('dragleave', e => {
+  e.currentTarget.classList.remove('drag-over');
+});
+document.getElementById('uploadZone').addEventListener('drop', e => {
+  e.preventDefault();
+  e.currentTarget.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file) processFile(file);
+});
+
+function handleFile(e) {
+  const file = e.target.files[0];
+  if (file) processFile(file);
+}
+
+function processFile(file) {
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const data = new Uint8Array(e.target.result);
+    const wb = XLSX.read(data, { type: 'array', cellDates: true });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const json = XLSX.utils.sheet_to_json(ws, { defval: '' });
+    if (json.length === 0) { showToast('데이터가 없습니다.'); return; }
+    allColumns = Object.keys(json[0]);
+    rawData = json;
+    showMappingPanel();
+    showToast(`📂 ${file.name} — ${json.length}행 로드 완료`);
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// ===================== SAMPLE DATA =====================
+document.getElementById('sampleBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  loadSample();
+});
+
+function loadSample() {
+  const partners = ['(주)한국무역', '대한물산', '서울상사', '미래유통', '글로벌코리아'];
+  const items = ['A형 부품', 'B형 부품', 'C형 원자재', 'D형 패키지', 'E형 소모품'];
+  const prices = { 'A형 부품': 15000, 'B형 부품': 28000, 'C형 원자재': 8500, 'D형 패키지': 42000, 'E형 소모품': 3200 };
+
+  rawData = [];
+  for (let i = 0; i < 120; i++) {
+    const partner = partners[Math.floor(Math.random() * partners.length)];
+    const item = items[Math.floor(Math.random() * items.length)];
+    const basePrice = prices[item];
+    const discount = [0, 0, 500, 1000, 2000][Math.floor(Math.random() * 5)];
+    const price = basePrice - discount;
+    const qty = Math.floor(Math.random() * 50) + 1;
+    const d = new Date(2024, Math.floor(Math.random() * 12), Math.floor(Math.random() * 28) + 1);
+    rawData.push({
+      '날짜': d.toISOString().slice(0, 10),
+      '거래처명': partner,
+      '품목': item,
+      '수량': qty,
+      '단가': price,
+      '금액': qty * price,
+      '비고': Math.random() > 0.7 ? '긴급출고' : ''
+    });
+  }
+  rawData.sort((a, b) => a['날짜'].localeCompare(b['날짜']));
+  allColumns = Object.keys(rawData[0]);
+  columnMap = { date: '날짜', partner: '거래처명', item: '품목', qty: '수량', price: '단가', amount: '금액', memo: '비고' };
+  applyData();
+  showToast('✅ 샘플 데이터 120건 로드됨');
+}
+
+// ===================== MAPPING =====================
+function showMappingPanel() {
+  const grid = document.getElementById('mappingGrid');
+  grid.innerHTML = '';
+  const options = ['(없음)', ...allColumns].map(c => `<option value="${c}">${c}</option>`).join('');
+
+  Object.entries(FIELD_LABELS).forEach(([key, label]) => {
+    const div = document.createElement('div');
+    div.className = 'mapping-item';
+    div.innerHTML = `<label>${label}</label><select id="map_${key}">${options}</select>`;
+    grid.appendChild(div);
+
+    // Auto-guess
+    const guess = allColumns.find(c =>
+      c.includes(label) || c.toLowerCase().includes(key) ||
+      (key === 'partner' && (c.includes('거래처') || c.includes('업체'))) ||
+      (key === 'date' && (c.includes('날짜') || c.includes('일자') || c.includes('date'))) ||
+      (key === 'item' && (c.includes('품목') || c.includes('제품') || c.includes('상품'))) ||
+      (key === 'qty' && (c.includes('수량') || c.includes('qty'))) ||
+      (key === 'price' && (c.includes('단가') || c.includes('price'))) ||
+      (key === 'amount' && (c.includes('금액') || c.includes('합계') || c.includes('amount')))
+    );
+    if (guess) document.getElementById(`map_${key}`).value = guess;
+  });
+
+  document.getElementById('mappingPanel').classList.add('visible');
+}
+
+document.getElementById('applyMapping').addEventListener('click', () => {
+  Object.keys(FIELD_LABELS).forEach(key => {
+    const val = document.getElementById(`map_${key}`).value;
+    columnMap[key] = val !== '(없음)' ? val : null;
+  });
+  applyData();
+});
+
+// ===================== APPLY DATA =====================
+function applyData() {
+  document.getElementById('mappingPanel').classList.remove('visible');
+  document.getElementById('uploadZone').style.display = 'none';
+  document.getElementById('statsRow').style.display = 'grid';
+  document.getElementById('searchPanel').style.display = 'flex';
+  document.getElementById('tableWrap').style.display = 'block';
+
+  filteredData = [...rawData];
+  populatePartnerFilter();
+  updateStats(rawData);
+  renderTable(filteredData);
+  renderSummary(filteredData);
+  renderPriceTable(filteredData);
+
+  const badge = document.getElementById('dataBadge');
+  badge.textContent = `총 ${rawData.length}건`;
+  badge.classList.add('loaded');
+}
+
+function populatePartnerFilter() {
+  const sel = document.getElementById('filterPartner');
+  const partners = [...new Set(rawData.map(r => r[columnMap.partner]).filter(Boolean))].sort();
+  sel.innerHTML = '<option value="">전체 거래처</option>';
+  partners.forEach(p => {
+    const o = document.createElement('option');
+    o.value = p; o.textContent = p;
+    sel.appendChild(o);
+  });
+}
+
+// ===================== STATS =====================
+function updateStats(data) {
+  document.getElementById('statTotal').textContent = data.length.toLocaleString();
+  const partners = new Set(data.map(r => r[columnMap.partner])).size;
+  document.getElementById('statPartners').textContent = partners.toLocaleString();
+  const qty = data.reduce((s, r) => s + (parseFloat(r[columnMap.qty]) || 0), 0);
+  document.getElementById('statQty').textContent = qty.toLocaleString();
+  const amount = data.reduce((s, r) => s + (parseFloat(r[columnMap.amount] || (parseFloat(r[columnMap.qty]) || 0) * (parseFloat(r[columnMap.price]) || 0)) || 0), 0);
+  document.getElementById('statAmount').textContent = amount >= 1e8
+    ? (amount / 1e8).toFixed(1) + '억'
+    : amount >= 1e4 ? Math.round(amount / 1e4) + '만'
+    : amount.toLocaleString();
+}
+
+// ===================== SEARCH =====================
+document.getElementById('searchBtn').addEventListener('click', doSearch);
+document.getElementById('resetBtn').addEventListener('click', () => {
+  document.getElementById('searchPartner').value = '';
+  document.getElementById('searchItem').value = '';
+  document.getElementById('filterPartner').value = '';
+  document.getElementById('dateFrom').value = '';
+  document.getElementById('dateTo').value = '';
+  filteredData = [...rawData];
+  updateStats(filteredData);
+  renderTable(filteredData);
+  renderSummary(filteredData);
+  renderPriceTable(filteredData);
+});
+
+['searchPartner', 'searchItem'].forEach(id => {
+  document.getElementById(id).addEventListener('keydown', e => {
+    if (e.key === 'Enter') doSearch();
+  });
+});
+
+function doSearch() {
+  const partner = document.getElementById('searchPartner').value.trim().toLowerCase();
+  const item = document.getElementById('searchItem').value.trim().toLowerCase();
+  const filterP = document.getElementById('filterPartner').value;
+  const from = document.getElementById('dateFrom').value;
+  const to = document.getElementById('dateTo').value;
+
+  filteredData = rawData.filter(r => {
+    const rPartner = String(r[columnMap.partner] || '').toLowerCase();
+    const rItem = String(r[columnMap.item] || '').toLowerCase();
+    const rDate = String(r[columnMap.date] || '');
+    if (partner && !rPartner.includes(partner)) return false;
+    if (item && !rItem.includes(item)) return false;
+    if (filterP && r[columnMap.partner] !== filterP) return false;
+    if (from && rDate < from) return false;
+    if (to && rDate > to) return false;
+    return true;
+  });
+
+  updateStats(filteredData);
+  renderTable(filteredData);
+  renderSummary(filteredData);
+  renderPriceTable(filteredData);
+}
+
+// ===================== RENDER TABLE =====================
+function renderTable(data) {
+  const thead = document.getElementById('tableHead');
+  const tbody = document.getElementById('tableBody');
+  document.getElementById('resultCount').innerHTML = `결과: <strong>${data.length.toLocaleString()}</strong>건`;
+
+  if (data.length === 0) {
+    thead.innerHTML = '';
+    tbody.innerHTML = `<tr><td colspan="99"><div class="empty-state"><div class="icon">🔍</div><p>검색 결과가 없습니다</p></div></td></tr>`;
+    return;
+  }
+
+  const cols = allColumns;
+  thead.innerHTML = `<tr>${cols.map((c, i) => `<th data-col="${i}">${c} <span class="sort-icon"></span></th>`).join('')}</tr>`;
+  thead.querySelectorAll('th').forEach(th => {
+    th.addEventListener('click', () => {
+      const col = parseInt(th.dataset.col);
+      if (sortCol === col) sortDir *= -1;
+      else { sortCol = col; sortDir = 1; }
+      thead.querySelectorAll('th').forEach(t => t.classList.remove('sort-asc', 'sort-desc'));
+      th.classList.add(sortDir === 1 ? 'sort-asc' : 'sort-desc');
+      renderTableBody(filteredData, cols);
+    });
+  });
+
+  renderTableBody(data, cols);
+}
+
+const numberCols = () => new Set([columnMap.qty, columnMap.price, columnMap.amount].filter(Boolean));
+
+function renderTableBody(data, cols) {
+  const tbody = document.getElementById('tableBody');
+  const numCols = numberCols();
+
+  let sorted = [...data];
+  if (sortCol >= 0 && sortCol < cols.length) {
+    const key = cols[sortCol];
+    sorted.sort((a, b) => {
+      const av = numCols.has(key) ? parseFloat(a[key]) || 0 : String(a[key] || '');
+      const bv = numCols.has(key) ? parseFloat(b[key]) || 0 : String(b[key] || '');
+      return av < bv ? -sortDir : av > bv ? sortDir : 0;
+    });
+  }
+
+  const rows = sorted.slice(0, 2000);
+  tbody.innerHTML = rows.map(r => `<tr>${cols.map(c => {
+    const val = r[c];
+    const isNum = numCols.has(c);
+    const isPartner = c === columnMap.partner;
+    const cls = isNum ? 'number' : isPartner ? 'partner' : '';
+    const display = isNum && val !== '' ? parseFloat(val).toLocaleString() : (val ?? '');
+    return `<td class="${cls}">${display}</td>`;
+  }).join('')}</tr>`).join('');
+}
+
+// ===================== SUMMARY =====================
+function renderSummary(data) {
+  const grid = document.getElementById('summaryGrid');
+
+  // By partner
+  const byPartner = {};
+  data.forEach(r => {
+    const p = r[columnMap.partner] || '(없음)';
+    if (!byPartner[p]) byPartner[p] = { qty: 0, amount: 0, count: 0 };
+    byPartner[p].qty += parseFloat(r[columnMap.qty]) || 0;
+    byPartner[p].amount += parseFloat(r[columnMap.amount]) || 0;
+    byPartner[p].count++;
+  });
+
+  const partnerRows = Object.entries(byPartner).sort((a, b) => b[1].amount - a[1].amount).slice(0, 15);
+
+  // By item
+  const byItem = {};
+  data.forEach(r => {
+    const it = r[columnMap.item] || '(없음)';
+    if (!byItem[it]) byItem[it] = { qty: 0, amount: 0, count: 0 };
+    byItem[it].qty += parseFloat(r[columnMap.qty]) || 0;
+    byItem[it].amount += parseFloat(r[columnMap.amount]) || 0;
+    byItem[it].count++;
+  });
+
+  const itemRows = Object.entries(byItem).sort((a, b) => b[1].qty - a[1].qty).slice(0, 15);
+
+  grid.innerHTML = `
+    <div class="summary-card">
+      <div class="summary-card-title">거래처별 거래금액 TOP</div>
+      <table class="summary-table">
+        <tbody>${partnerRows.map(([p, v]) =>
+          `<tr><td>${p}</td><td>${v.count}건</td><td>${v.amount.toLocaleString()}원</td></tr>`
+        ).join('')}</tbody>
+      </table>
+    </div>
+    <div class="summary-card">
+      <div class="summary-card-title">품목별 출고량 TOP</div>
+      <table class="summary-table">
+        <tbody>${itemRows.map(([it, v]) =>
+          `<tr><td>${it}</td><td>${v.count}건</td><td>${v.qty.toLocaleString()}</td></tr>`
+        ).join('')}</tbody>
+      </table>
+    </div>
+  `;
+}
+
+// ===================== PRICE TABLE =====================
+function renderPriceTable(data) {
+  const table = document.getElementById('priceTable');
+  const byKey = {};
+
+  data.forEach(r => {
+    const partner = r[columnMap.partner] || '';
+    const item = r[columnMap.item] || '';
+    const price = parseFloat(r[columnMap.price]) || 0;
+    const key = `${partner}||${item}`;
+    if (!byKey[key]) byKey[key] = { partner, item, prices: [], dates: [] };
+    if (price > 0) byKey[key].prices.push(price);
+    if (r[columnMap.date]) byKey[key].dates.push(String(r[columnMap.date]));
+  });
+
+  const rows = Object.values(byKey).filter(v => v.prices.length > 0).map(v => ({
+    partner: v.partner,
+    item: v.item,
+    minPrice: Math.min(...v.prices),
+    maxPrice: Math.max(...v.prices),
+    avgPrice: Math.round(v.prices.reduce((s, p) => s + p, 0) / v.prices.length),
+    lastDate: v.dates.sort().slice(-1)[0] || '',
+    count: v.prices.length
+  })).sort((a, b) => a.partner.localeCompare(b.partner) || a.item.localeCompare(b.item));
+
+  table.innerHTML = `
+    <thead>
+      <tr>
+        <th>거래처명 <span class="sort-icon"></span></th>
+        <th>품목 <span class="sort-icon"></span></th>
+        <th>최저단가 <span class="sort-icon"></span></th>
+        <th>최고단가 <span class="sort-icon"></span></th>
+        <th>평균단가 <span class="sort-icon"></span></th>
+        <th>거래횟수 <span class="sort-icon"></span></th>
+        <th>최근거래일 <span class="sort-icon"></span></th>
+      </tr>
+    </thead>
+    <tbody>${rows.map(r => `
+      <tr>
+        <td class="partner">${r.partner}</td>
+        <td>${r.item}</td>
+        <td class="number">${r.minPrice.toLocaleString()}</td>
+        <td class="number">${r.maxPrice.toLocaleString()}</td>
+        <td class="number">${r.avgPrice.toLocaleString()}</td>
+        <td class="number">${r.count}</td>
+        <td>${r.lastDate}</td>
+      </tr>`).join('')}
+    </tbody>
+  `;
+}
+
+// ===================== TABS =====================
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+  });
+});
+
+// ===================== EXPORT =====================
+document.getElementById('exportBtn').addEventListener('click', () => {
+  if (!filteredData.length) return;
+  const ws = XLSX.utils.json_to_sheet(filteredData);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '거래내역');
+  XLSX.writeFile(wb, `거래내역_${new Date().toISOString().slice(0,10)}.xlsx`);
+  showToast('📥 엑셀 파일 내보내기 완료');
+});
+
+// ===================== TOAST =====================
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3000);
+}
+</script>
+</body>
+</html>
